@@ -1,0 +1,148 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+<title>GeneXpert Dashboard</title>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
+
+<style>
+body{font-family:Arial;margin:20px;background:#f4f6fb;}
+.card{background:white;padding:20px;border-radius:10px;margin-bottom:20px;}
+button{padding:10px;margin:5px;background:#1f77d0;color:white;border:none;border-radius:6px;}
+table{width:100%;border-collapse:collapse;}
+th,td{padding:8px;border:1px solid #ccc;}
+.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:20px;}
+</style>
+</head>
+
+<body>
+
+<h2>GeneXpert Dashboard</h2>
+
+<div class="card">
+<input id="facility" placeholder="Facility Name">
+<input type="file" id="file">
+<select id="dateFormat">
+<option>MM/DD/YY</option>
+<option>DD/MM/YY</option>
+<option>YYYY-MM-DD</option>
+</select>
+<br>
+<button onclick="upload()">Process</button>
+<button onclick="exportExcel()">Export Excel</button>
+<button onclick="window.print()">Print PDF</button>
+</div>
+
+<div class="card">
+<table id="table"></table>
+</div>
+
+<div class="card charts" id="charts"></div>
+
+<script>
+
+let currentData=[];
+
+async function upload(){
+const file=document.getElementById("file").files[0];
+const fmt=document.getElementById("dateFormat").value;
+
+const form=new FormData();
+form.append("file",file);
+form.append("date_format",fmt);
+
+// IMPORTANT: replace with Railway URL after deploy
+const res=await fetch("http://localhost:8000/process",{method:"POST",body:form});
+
+const data=await res.json();
+
+currentData=data;
+
+buildTable(data);
+buildCharts(data);
+}
+
+function buildTable(data){
+const table=document.getElementById("table");
+table.innerHTML="";
+
+if(data.length==0) return;
+
+const cols=Object.keys(data[0]);
+
+let header="<tr>";
+cols.forEach(c=>header+="<th>"+c+"</th>");
+header+="</tr>";
+table.innerHTML+=header;
+
+data.forEach(r=>{
+let row="<tr>";
+cols.forEach(c=>row+="<td>"+(r[c]||0)+"</td>");
+row+="</tr>";
+table.innerHTML+=row;
+});
+}
+
+function buildCharts(data){
+const container=document.getElementById("charts");
+container.innerHTML="";
+
+const cols=Object.keys(data[0]);
+const tests=cols.slice(1);
+const months=data.map(r=>r.Month);
+
+tests.forEach(test=>{
+let canvas=document.createElement("canvas");
+container.appendChild(canvas);
+
+let values=data.map(r=>r[test]||0);
+
+new Chart(canvas,{
+type:"bar",
+data:{labels:months,datasets:[{label:test,data:values}]}
+});
+});
+
+let totalCanvas=document.createElement("canvas");
+container.appendChild(totalCanvas);
+
+let totals=data.map(r=>{
+let sum=0;
+tests.forEach(t=>sum+=(r[t]||0));
+return sum;
+});
+
+new Chart(totalCanvas,{
+type:"bar",
+data:{labels:months,datasets:[{label:"Total Tests",data:totals}]}
+});
+}
+
+function exportExcel(){
+if(currentData.length==0) return;
+
+let data=[];
+data.push(["Facility:",document.getElementById("facility").value]);
+data.push([]);
+
+const cols=Object.keys(currentData[0]);
+data.push(cols);
+
+currentData.forEach(r=>{
+let row=[];
+cols.forEach(c=>row.push(r[c]||0));
+data.push(row);
+});
+
+const ws=XLSX.utils.aoa_to_sheet(data);
+const wb=XLSX.utils.book_new();
+XLSX.utils.book_append_sheet(wb,ws,"Summary");
+XLSX.writeFile(wb,"Report.xlsx");
+}
+
+</script>
+
+</body>
+</html>
